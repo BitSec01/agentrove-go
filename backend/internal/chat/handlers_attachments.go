@@ -33,8 +33,9 @@ func (m *Module) saveUploads(r *http.Request, userID string) ([]models.Attachmen
 	}
 	files := r.MultipartForm.File["attached_files"]
 	out := make([]models.Attachment, 0, len(files))
+	maxBytes := m.a.Auth.Limits(r.Context()).MaxUploadBytes
 	for _, fh := range files {
-		a, err := m.saveUpload(fh, userID)
+		a, err := m.saveUpload(fh, userID, maxBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -43,7 +44,8 @@ func (m *Module) saveUploads(r *http.Request, userID string) ([]models.Attachmen
 	return out, nil
 }
 
-func (m *Module) saveUpload(fh *multipart.FileHeader, userID string) (models.Attachment, error) {
+// saveUpload stores one file; maxBytes 0 means unlimited.
+func (m *Module) saveUpload(fh *multipart.FileHeader, userID string, maxBytes int64) (models.Attachment, error) {
 	ct := fh.Header.Get("Content-Type")
 	var folder, kind string
 	switch {
@@ -54,8 +56,8 @@ func (m *Module) saveUpload(fh *multipart.FileHeader, userID string) (models.Att
 	default:
 		return models.Attachment{}, httpx.BadRequest("Invalid file type: " + ct)
 	}
-	if fh.Size > m.a.Cfg.MaxUploadSize {
-		return models.Attachment{}, httpx.BadRequest(fmt.Sprintf("File too large: %d bytes exceeds %d bytes", fh.Size, m.a.Cfg.MaxUploadSize))
+	if maxBytes > 0 && fh.Size > maxBytes {
+		return models.Attachment{}, httpx.BadRequest(fmt.Sprintf("File too large: %d bytes exceeds %d bytes", fh.Size, maxBytes))
 	}
 	src, err := fh.Open()
 	if err != nil {
@@ -71,7 +73,7 @@ func (m *Module) saveUpload(fh *multipart.FileHeader, userID string) (models.Att
 	if err != nil {
 		return models.Attachment{}, err
 	}
-	if _, err := io.Copy(dst, io.LimitReader(src, m.a.Cfg.MaxUploadSize+1)); err != nil {
+	if _, err := io.Copy(dst, src); err != nil {
 		dst.Close()
 		return models.Attachment{}, err
 	}

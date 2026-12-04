@@ -3,6 +3,8 @@ import { useDraftField } from '@/hooks/useDraftField';
 import {
   useAuthConfigQuery,
   useCurrentUserQuery,
+  useLimitsQuery,
+  useSetLimitsMutation,
   useSetRegistrationMutation,
 } from '@/hooks/queries/useAuthQueries';
 import clsx from 'clsx';
@@ -160,8 +162,88 @@ function TextField({
   );
 }
 
-// Superuser-only: whether new accounts can sign up. When REGISTRATION_DISABLED
-// pins it off on the server there's nothing to change here, so the card hides.
+const BYTES_PER_MB = 1024 * 1024;
+
+function LimitField({
+  id,
+  label,
+  description,
+  bytes,
+  onPersist,
+}: {
+  id: string;
+  label: string;
+  description: string;
+  bytes: number;
+  onPersist: (bytes: number) => void;
+}) {
+  const saved = bytes > 0 ? String(+(bytes / BYTES_PER_MB).toFixed(3)) : '';
+  const { draft, setDraft, handleBlur } = useDraftField(saved, (value) => {
+    const mb = Number(value);
+    if (!Number.isFinite(mb) || mb < 0) {
+      setDraft(saved);
+      return;
+    }
+    onPersist(Math.round(mb * BYTES_PER_MB));
+  });
+
+  return (
+    <div>
+      <div className={styles['field-header']}>
+        <div>
+          <label htmlFor={id} className={styles['setting-title']}>
+            {label}
+          </label>
+          <p className={styles['field-desc']}>{description}</p>
+        </div>
+      </div>
+      <Input
+        id={id}
+        type="number"
+        min={0}
+        step="any"
+        inputMode="decimal"
+        value={draft}
+        placeholder="Unlimited"
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={handleBlur}
+        className={styles['text-input']}
+      />
+    </div>
+  );
+}
+
+// Superuser-only: instance-wide caps on message and attachment size.
+function LimitsFields() {
+  const { data: limits } = useLimitsQuery();
+  const setLimits = useSetLimitsMutation({
+    onSuccess: () => toast.success('Limits saved', { id: 'settings-saved' }),
+    onError: (error) => toast.error(error.message || 'Failed to update limits'),
+  });
+  if (!limits) return null;
+
+  return (
+    <div className={styles.stack}>
+      <LimitField
+        id="settings-max-message"
+        label="Message size limit (MB)"
+        description="Largest message anyone can send. Leave empty for unlimited."
+        bytes={limits.max_message_bytes}
+        onPersist={(bytes) => setLimits.mutate({ ...limits, max_message_bytes: bytes })}
+      />
+      <LimitField
+        id="settings-max-upload"
+        label="Attachment size limit (MB)"
+        description="Largest file anyone can attach to a message. Leave empty for unlimited."
+        bytes={limits.max_upload_bytes}
+        onPersist={(bytes) => setLimits.mutate({ ...limits, max_upload_bytes: bytes })}
+      />
+    </div>
+  );
+}
+
+// Superuser-only. When REGISTRATION_DISABLED pins sign-ups off on the server
+// there's nothing to change there, so that row hides.
 function AdministrationCard() {
   const { data: config } = useAuthConfigQuery();
   const setRegistration = useSetRegistrationMutation({
@@ -171,24 +253,26 @@ function AdministrationCard() {
       }),
     onError: (error) => toast.error(error.message || 'Failed to update sign-ups'),
   });
-  if (!config || config.registration_locked) return null;
 
   return (
     <SectionCard title="Administration">
-      <div className={styles['pref-row-notif']}>
-        <div className={styles['pref-text']}>
-          <h3 className={styles['setting-title']}>Allow new sign-ups</h3>
-          <p className={styles['field-desc']}>
-            Let anyone with the link create an account on this instance.
-          </p>
+      {config && !config.registration_locked && (
+        <div className={styles['pref-row-notif']}>
+          <div className={styles['pref-text']}>
+            <h3 className={styles['setting-title']}>Allow new sign-ups</h3>
+            <p className={styles['field-desc']}>
+              Let anyone with the link create an account on this instance.
+            </p>
+          </div>
+          <Switch
+            checked={config.registration_enabled}
+            onCheckedChange={(enabled) => setRegistration.mutate(enabled)}
+            disabled={setRegistration.isPending}
+            aria-label="Allow new sign-ups"
+          />
         </div>
-        <Switch
-          checked={config.registration_enabled}
-          onCheckedChange={(enabled) => setRegistration.mutate(enabled)}
-          disabled={setRegistration.isPending}
-          aria-label="Allow new sign-ups"
-        />
-      </div>
+      )}
+      <LimitsFields />
     </SectionCard>
   );
 }

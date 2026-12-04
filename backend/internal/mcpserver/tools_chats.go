@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"agentrove/internal/app"
 	"agentrove/internal/automation"
@@ -136,8 +135,8 @@ func (m *Module) sendMessage(ctx context.Context, c *caller, args json.RawMessag
 	if err := decode(args, &a); err != nil {
 		return nil, err
 	}
-	if n := utf8.RuneCountInString(a.Prompt); n < 1 || n > 100000 {
-		return nil, errorf("prompt must be between 1 and 100000 characters")
+	if a.Prompt == "" {
+		return nil, errorf("prompt must not be empty")
 	}
 	if err := validEffort(a.ThinkingMode); err != nil {
 		return nil, err

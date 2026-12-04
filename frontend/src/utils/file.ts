@@ -2,7 +2,6 @@ import type { FileStructure } from '@/types/file-system.types';
 import type { FileMetadata } from '@/types/sandbox.types';
 import toast from 'react-hot-toast';
 import { isSupportedUploadedFile } from '@/utils/fileTypes';
-import { MAX_UPLOAD_SIZE_BYTES } from '@/config/constants';
 import {
   isApiAttachmentUrl,
   isBrowserObjectUrl,
@@ -154,7 +153,7 @@ export function detectLanguage(path: string): string {
 
 export function filterChatAttachmentFiles(
   files: File[],
-  { toastOnError = true }: { toastOnError?: boolean } = {},
+  { toastOnError = true, maxBytes = 0 }: { toastOnError?: boolean; maxBytes?: number } = {},
 ): File[] {
   const supportedFiles: File[] = [];
   const unsupportedFiles: File[] = [];
@@ -171,7 +170,7 @@ export function filterChatAttachmentFiles(
   const oversizedFiles: File[] = [];
 
   for (const file of supportedFiles) {
-    if (file.size > MAX_UPLOAD_SIZE_BYTES.CHAT_ATTACHMENT) {
+    if (maxBytes > 0 && file.size > maxBytes) {
       oversizedFiles.push(file);
     } else {
       validFiles.push(file);
@@ -187,7 +186,7 @@ export function filterChatAttachmentFiles(
   }
 
   if (toastOnError && oversizedFiles.length > 0) {
-    const maxSizeMB = MAX_UPLOAD_SIZE_BYTES.CHAT_ATTACHMENT / (1024 * 1024);
+    const maxSizeMB = +(maxBytes / (1024 * 1024)).toFixed(1);
     if (oversizedFiles.length === 1) {
       toast.error(`File "${oversizedFiles[0].name}" exceeds ${maxSizeMB}MB limit`);
     } else {

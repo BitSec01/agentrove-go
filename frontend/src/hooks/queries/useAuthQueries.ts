@@ -1,7 +1,13 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { QueryClient, UseMutationOptions, UseQueryOptions } from '@tanstack/react-query';
 import { authService } from '@/services/authService';
-import type { AuthConfig, AuthResponse, AuthSession, User } from '@/types/user.types';
+import type {
+  AuthConfig,
+  AuthResponse,
+  AuthSession,
+  InstanceLimits,
+  User,
+} from '@/types/user.types';
 import { clearAllStreamState } from '@/hooks/stream/streamRegistry';
 import { resetUserScopedStores } from '@/store/resetUserStores';
 import { createMutation } from './createMutation';
@@ -43,6 +49,20 @@ export const useSetRegistrationMutation = createMutation<AuthConfig, Error, bool
       );
       return snapshot;
     },
+  },
+);
+
+export const useLimitsQuery = () =>
+  useQuery({
+    queryKey: queryKeys.auth.limits,
+    queryFn: () => authService.getLimits(),
+    staleTime: 60_000,
+  });
+
+export const useSetLimitsMutation = createMutation<InstanceLimits, Error, InstanceLimits>(
+  (limits) => authService.setLimits(limits),
+  (queryClient, limits) => {
+    queryClient.setQueryData(queryKeys.auth.limits, limits);
   },
 );
 

@@ -1,7 +1,13 @@
 import { apiClient } from '@/lib/api';
 import { ensureResponse, serviceCall, withAuth } from '@/services/base/BaseService';
 import { ValidationError } from '@/services/base/ServiceError';
-import type { AuthConfig, AuthResponse, AuthSession, User } from '@/types/user.types';
+import type {
+  AuthConfig,
+  AuthResponse,
+  AuthSession,
+  InstanceLimits,
+  User,
+} from '@/types/user.types';
 import { authStorage } from '@/utils/storage';
 import { logger } from '@/utils/logger';
 import {
@@ -168,6 +174,20 @@ async function setRegistrationEnabled(enabled: boolean): Promise<AuthConfig> {
   });
 }
 
+async function getLimits(): Promise<InstanceLimits> {
+  return withAuth(async () => {
+    const response = await apiClient.get<InstanceLimits>('/auth/limits');
+    return ensureResponse(response, 'Invalid response from server');
+  });
+}
+
+async function setLimits(limits: InstanceLimits): Promise<InstanceLimits> {
+  return withAuth(async () => {
+    const response = await apiClient.put<InstanceLimits>('/auth/limits', limits);
+    return ensureResponse(response, 'Invalid response from server');
+  });
+}
+
 async function listSessions(): Promise<AuthSession[]> {
   return withAuth(async () => {
     const response = await apiClient.get<AuthSession[]>('/auth/sessions');
@@ -193,6 +213,8 @@ async function revokeOtherSessions(): Promise<void> {
 export const authService = {
   getAuthConfig,
   setRegistrationEnabled,
+  getLimits,
+  setLimits,
   listSessions,
   revokeSession,
   revokeOtherSessions,

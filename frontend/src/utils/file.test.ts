@@ -124,8 +124,14 @@ describe('filterChatAttachmentFiles', () => {
 
   it('drops oversized supported files and toasts the MB limit', () => {
     const big = upload('a.png', 'image/png', 6 * 1024 * 1024);
-    expect(filterChatAttachmentFiles([big])).toEqual([]);
+    expect(filterChatAttachmentFiles([big], { maxBytes: 5 * 1024 * 1024 })).toEqual([]);
     expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('5MB limit'));
+  });
+
+  it('keeps files of any size when the limit is 0 (unlimited)', () => {
+    const big = upload('a.png', 'image/png', 500 * 1024 * 1024);
+    expect(filterChatAttachmentFiles([big], { maxBytes: 0 })).toEqual([big]);
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('suppresses toasts when toastOnError is false', () => {

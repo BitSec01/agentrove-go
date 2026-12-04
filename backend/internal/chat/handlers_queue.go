@@ -22,8 +22,11 @@ func (m *Module) queueMessage(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	content := r.FormValue("content")
-	if content == "" || len(content) > 100000 {
-		return httpx.Unprocessable("content must be 1-100000 characters")
+	if content == "" {
+		return httpx.Unprocessable("content must not be empty")
+	}
+	if err := m.a.Auth.CheckMessageSize(r.Context(), content); err != nil {
+		return err
 	}
 	modelID := r.FormValue("model_id")
 	if !models.ValidModelFor(c.Provider, modelID) {
@@ -68,8 +71,11 @@ func (m *Module) updateQueued(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &body); err != nil {
 		return err
 	}
-	if body.Content == "" || len(body.Content) > 100000 {
-		return httpx.Unprocessable("content must be 1-100000 characters")
+	if body.Content == "" {
+		return httpx.Unprocessable("content must not be empty")
+	}
+	if err := m.a.Auth.CheckMessageSize(r.Context(), body.Content); err != nil {
+		return err
 	}
 	res, err := m.a.DB.ExecContext(r.Context(), `UPDATE queued_messages SET content = ? WHERE id = ? AND chat_id = ?`, body.Content, r.PathValue("message_id"), c.ID)
 	if err != nil {

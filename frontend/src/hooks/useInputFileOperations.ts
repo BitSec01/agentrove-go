@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { logger } from '@/utils/logger';
 import { convertDataUrlToUploadedFile, filterChatAttachmentFiles } from '@/utils/file';
+import { useLimitsQuery } from '@/hooks/queries/useAuthQueries';
 
 interface UseInputFileOperationsProps {
   attachedFiles?: File[] | null;
@@ -15,7 +16,11 @@ export const useInputFileOperations = ({
   const [showDrawingModal, setShowDrawingModal] = useState(false);
   const [editingImageIndex, setEditingImageIndex] = useState<number | null>(null);
 
-  const filterValidFiles = useCallback((files: File[]) => filterChatAttachmentFiles(files), []);
+  const maxBytes = useLimitsQuery().data?.max_upload_bytes ?? 0;
+  const filterValidFiles = useCallback(
+    (files: File[]) => filterChatAttachmentFiles(files, { maxBytes }),
+    [maxBytes],
+  );
 
   const handleFileSelect = useCallback(
     (files: File[]) => {

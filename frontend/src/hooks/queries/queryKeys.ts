@@ -18,6 +18,7 @@ export const queryKeys = {
     user: 'auth-user',
     config: ['auth-config'] as const,
     sessions: ['auth-sessions'] as const,
+    limits: ['auth-limits'] as const,
   },
   settings: 'settings',
   skills: 'skills',

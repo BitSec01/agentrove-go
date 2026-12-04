@@ -2,7 +2,6 @@ import { useCallback, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { logger } from '@/utils/logger';
 import { createAttachmentsFromFiles } from '@/utils/message';
-import { MAX_MESSAGE_SIZE_BYTES } from '@/config/constants';
 import {
   useChatSettingsStore,
   DEFAULT_CHAT_SETTINGS_KEY,
@@ -13,6 +12,7 @@ import type { PermissionMode } from '@/store/chatSettingsStore';
 import { buildAgentChatFields } from '@/utils/chatRequest';
 import { useChatContext } from '@/hooks/useChatContext';
 import { useModelMap } from '@/hooks/queries/useModelQueries';
+import { useLimitsQuery } from '@/hooks/queries/useAuthQueries';
 import type { ChatRequest, Message } from '@/types/chat.types';
 import type { StreamState } from '@/types/stream.types';
 
@@ -69,6 +69,7 @@ export function useMessageActions({
 }: UseMessageActionsParams) {
   const { personas } = useChatContext();
   const modelMap = useModelMap();
+  const maxMessageBytes = useLimitsQuery().data?.max_message_bytes ?? 0;
   const pendingStartControllerRef = useRef<AbortController | null>(null);
 
   const sendMessage = useCallback(
@@ -212,7 +213,7 @@ export function useMessageActions({
 
       const byteSize = textEncoder.encode(prompt).length;
 
-      if (byteSize > MAX_MESSAGE_SIZE_BYTES) {
+      if (maxMessageBytes > 0 && byteSize > maxMessageBytes) {
         toast.error(`Message too large (${Math.round(byteSize / 1024)}KB).`);
         return;
       }
@@ -254,6 +255,7 @@ export function useMessageActions({
       chatId,
       isLoading,
       isStreaming,
+      maxMessageBytes,
       selectedModelId,
       sendMessage,
       storeBlobUrl,

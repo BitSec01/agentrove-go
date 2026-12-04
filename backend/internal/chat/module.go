@@ -791,9 +791,6 @@ func validateTurn(in *startInput) error {
 	if strings.TrimSpace(in.prompt) == "" {
 		return httpx.Unprocessable("prompt must not be empty")
 	}
-	if len(in.prompt) > 100000 {
-		return httpx.Unprocessable("prompt is too long")
-	}
 	if in.permissionMode == "" {
 		in.permissionMode = "bypassPermissions"
 	}
@@ -853,6 +850,9 @@ func validateModel(in *startInput, provider string) (string, error) {
 func (m *Module) startTurn(ctx context.Context, in startInput) (app.ChatTurnResult, error) {
 	var res app.ChatTurnResult
 	if err := validateTurn(&in); err != nil {
+		return res, err
+	}
+	if err := m.a.Auth.CheckMessageSize(ctx, in.prompt); err != nil {
 		return res, err
 	}
 	if !in.reserved && !m.reserve(in.chatID) {

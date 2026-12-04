@@ -10,6 +10,12 @@ export interface User {
 }
 
 // GET /auth/config — public, so the sign-in page can hide sign-up.
+// Instance-wide caps set by the administrator; 0 means unlimited.
+export interface InstanceLimits {
+  max_message_bytes: number;
+  max_upload_bytes: number;
+}
+
 export interface AuthConfig {
   registration_enabled: boolean;
   // REGISTRATION_DISABLED pins sign-ups off; the admin switch can't override it.

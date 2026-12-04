@@ -52,6 +52,8 @@ func (s *Service) Routes(mux *http.ServeMux, prefix string) {
 	mux.HandleFunc("DELETE "+prefix+"/auth/sessions/{id}", s.Require(s.revokeSession))
 	mux.HandleFunc("GET "+prefix+"/auth/config", httpx.Wrap(s.getAuthConfig))
 	mux.HandleFunc("PUT "+prefix+"/auth/registration", s.Require(s.setRegistration))
+	mux.HandleFunc("GET "+prefix+"/auth/limits", s.Require(s.getLimits))
+	mux.HandleFunc("PUT "+prefix+"/auth/limits", s.Require(s.setLimits))
 	mux.HandleFunc("POST "+prefix+"/auth/forgot-password", httpx.Wrap(limiter.limit("forgot", 5, time.Minute, s.forgotPassword)))
 	mux.HandleFunc("POST "+prefix+"/auth/reset-password", httpx.Wrap(s.resetPassword))
 	mux.HandleFunc("POST "+prefix+"/auth/request-verify-token", httpx.Wrap(limiter.limit("verify", 5, time.Minute, s.requestVerify)))

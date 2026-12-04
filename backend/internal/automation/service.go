@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/url"
 	"sort"
 	"strings"
@@ -160,7 +161,7 @@ func validate(in *Input) error {
 		v        *string
 		min, max int
 	}{
-		{"name", in.Name, 1, 255}, {"prompt", in.Prompt, 1, 100000}, {"model_id", in.ModelID, 1, 255},
+		{"name", in.Name, 1, 255}, {"prompt", in.Prompt, 1, math.MaxInt}, {"model_id", in.ModelID, 1, 255},
 		{"cron_expression", in.CronExpression, 1, 128}, {"timezone", in.Timezone, 1, 64},
 		{"thinking_mode", in.ThinkingMode, 0, 50}, {"selected_persona_name", in.SelectedPersonaName, 1, 100},
 		{"github_repo", in.GithubRepo, 0, 255},
