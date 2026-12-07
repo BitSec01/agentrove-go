@@ -10,6 +10,7 @@ import { SidebarSection } from './SidebarSection';
 import { SidebarWorkspaceGroup } from './SidebarWorkspaceGroup';
 import type { FolderDropPlacement, SidebarChatSection } from './sidebarGrouping';
 import { useFolderDrag } from './useFolderDrag';
+import type { ThreadDropProps } from './useThreadDrag';
 import styles from './SidebarChatList.module.scss';
 
 interface SidebarChatListProps {
@@ -30,6 +31,8 @@ interface SidebarChatListProps {
   onNewWorkspaceThread: (e: MouseEvent, workspaceId: string | null) => void;
   // A workspace folder dropped before or after another one.
   onMoveFolder: (key: string, targetKey: string, placement: FolderDropPlacement) => void;
+  // A thread dropped on a folder moves into that project.
+  threadDrop: (workspaceId: string) => ThreadDropProps;
 }
 
 export function SidebarChatList({
@@ -49,6 +52,7 @@ export function SidebarChatList({
   onLoadMore,
   onNewWorkspaceThread,
   onMoveFolder,
+  threadDrop,
 }: SidebarChatListProps) {
   const groupedByWorkspace = filters.groupBy === 'workspace';
   const folderDrag = useFolderDrag(onMoveFolder);
@@ -105,6 +109,7 @@ export function SidebarChatList({
                       onOpenMenu={rowProps.onOpenWorkspaceMenu}
                       onMenuAt={rowProps.onWorkspaceMenuAt}
                       drag={folderDrag(section.key)}
+                      threadDrop={threadDrop(section.key)}
                     >
                       {section.chats.map((chat) => (
                         <SidebarChatRow

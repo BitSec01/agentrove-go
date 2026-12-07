@@ -1,3 +1,9 @@
 .split-tooltip {
   width: 100%;
 }
+
+// Many projects scroll inside the menu instead of pushing it off screen.
+.move-list {
+  max-height: 18rem;
+  overflow-y: auto;
+}

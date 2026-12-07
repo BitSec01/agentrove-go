@@ -21,6 +21,7 @@ import { WorkingSessionsCard } from './WorkingSessionsCard';
 import { type ChatRowProps } from './SidebarChatRow';
 import { buildRecentChatSections, moveFolder, type FolderDropPlacement } from './sidebarGrouping';
 import { useSidebarChatActions } from './useSidebarChatActions';
+import { useThreadDrag } from './useThreadDrag';
 import { useSidebarWorkspaceActions } from './useSidebarWorkspaceActions';
 import { countActiveSidebarFilters, dropMissingWorkspaceFilter } from '@/store/sidebarFilters';
 import styles from './ThreadsPanel.module.scss';
@@ -181,6 +182,11 @@ export function ThreadsPanel({ hidden = false }: { hidden?: boolean }) {
     }
   }, [isMobile]);
 
+  const threadDrag = useThreadDrag((chat, workspaceId) => {
+    const name = recentChatSections.find((section) => section.key === workspaceId)?.label;
+    void chatActions.handleMoveChat(chat, { id: workspaceId, name: name ?? 'the project' });
+  });
+
   const rowProps: ChatRowProps = {
     selectedChatId,
     splitChatIds,
@@ -197,6 +203,7 @@ export function ThreadsPanel({ hidden = false }: { hidden?: boolean }) {
     onArchive: chatActions.handleArchiveChat,
     onOpenWorkspaceMenu: workspaceActions.handleWorkspaceContextMenu,
     onWorkspaceMenuAt: workspaceActions.handleWorkspaceMenuAt,
+    threadDrag: groupBy === 'workspace' ? threadDrag.row : undefined,
   };
 
   return (
@@ -220,6 +227,7 @@ export function ThreadsPanel({ hidden = false }: { hidden?: boolean }) {
         onLoadMore={loadMore}
         onNewWorkspaceThread={workspaceActions.handleNewWorkspaceThread}
         onMoveFolder={handleMoveFolder}
+        threadDrop={threadDrag.folder}
       />
 
       <WorkingSessionsCard

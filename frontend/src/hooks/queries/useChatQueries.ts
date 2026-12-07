@@ -26,6 +26,7 @@ import type {
   UpdateChatRequest,
 } from '@/types/chat.types';
 import type { PaginatedChats } from '@/types/api.types';
+import type { Workspace } from '@/types/workspace.types';
 import { logger } from '@/utils/logger';
 import { createMutation } from './createMutation';
 import { snapshotQueries, type CacheSnapshot } from './optimistic';
@@ -415,8 +416,9 @@ function settleChatLists(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: queryKeys.chatsSearchAll });
 }
 
-// A title edit is optimistic (the chat renames and moves up at once); a
-// profile switch waits for the server, which checks the thread is still empty.
+// A title edit or a move to another project is optimistic (the chat changes
+// at once); a profile switch waits for the server, which checks the thread is
+// still empty.
 export const useUpdateChatMutation = createMutation<
   Chat,
   Error,
@@ -430,9 +432,20 @@ export const useUpdateChatMutation = createMutation<
     mutationKey: chatMutationKey,
     scope: 'chat-update',
     apply: async (queryClient, { chatId, updateData }) => {
-      const { title } = updateData;
-      if (title === undefined || Object.keys(updateData).length > 1) return undefined;
-      return applyChatChange(queryClient, chatId, (chat) => ({ ...chat, title }));
+      if (Object.keys(updateData).length > 1) return undefined;
+      const { title, workspace_id } = updateData;
+      if (title !== undefined) {
+        return applyChatChange(queryClient, chatId, (chat) => ({ ...chat, title }));
+      }
+      if (workspace_id !== undefined) {
+        const scratch = queryClient.getQueryData<Workspace>(queryKeys.scratchWorkspace);
+        return applyChatChange(queryClient, chatId, (chat) => ({
+          ...chat,
+          workspace_id,
+          no_project: workspace_id === scratch?.id,
+        }));
+      }
+      return undefined;
     },
     settle: settleChatLists,
   },

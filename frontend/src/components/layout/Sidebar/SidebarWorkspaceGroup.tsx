@@ -7,6 +7,7 @@ import { isCoarsePointer } from '@/utils/device';
 import { useRowContextMenu } from './useRowContextMenu';
 import { folderColorClass, folderIcon } from './folderAppearance';
 import type { FolderDragProps } from './useFolderDrag';
+import type { ThreadDropProps } from './useThreadDrag';
 import styles from './SidebarWorkspaceGroup.module.scss';
 
 interface SidebarWorkspaceGroupProps {
@@ -24,6 +25,8 @@ interface SidebarWorkspaceGroupProps {
   onMenuAt?: (point: { x: number; y: number }, workspaceId: string) => void;
   // Reordering by dragging the header (useFolderDrag).
   drag?: FolderDragProps;
+  // Moving a thread here by dropping it on the folder (useThreadDrag).
+  threadDrop?: ThreadDropProps;
   children: ReactNode;
 }
 
@@ -39,6 +42,7 @@ export function SidebarWorkspaceGroup({
   onOpenMenu,
   onMenuAt,
   drag: dragProps,
+  threadDrop: threadDropProps,
   children,
 }: SidebarWorkspaceGroupProps) {
   const collapseKey = `workspace:${workspaceId}`;
@@ -47,6 +51,7 @@ export function SidebarWorkspaceGroup({
   // A finger's press-and-hold is the options menu and its drag is the list
   // scrolling, so touch screens reorder from the menu instead (Move up/down).
   const drag = isCoarsePointer() ? undefined : dragProps;
+  const threadDrop = isCoarsePointer() ? undefined : threadDropProps;
   const contextMenu = useRowContextMenu(
     onMenuAt && !noProject ? (point) => onMenuAt(point, workspaceId) : undefined,
   );
@@ -57,10 +62,21 @@ export function SidebarWorkspaceGroup({
         styles.group,
         drag?.dragging && styles['group--dragging'],
         drag?.dropPlacement && styles[`group--drop-${drag.dropPlacement}`],
+        threadDrop?.dropping && styles['group--drop-into'],
       )}
-      onDragOver={drag?.onDragOver}
-      onDragLeave={drag?.onDragLeave}
-      onDrop={drag?.onDrop}
+      // Each ignores the other's drag type.
+      onDragOver={(e) => {
+        drag?.onDragOver(e);
+        threadDrop?.onDragOver(e);
+      }}
+      onDragLeave={(e) => {
+        drag?.onDragLeave(e);
+        threadDrop?.onDragLeave(e);
+      }}
+      onDrop={(e) => {
+        drag?.onDrop(e);
+        threadDrop?.onDrop(e);
+      }}
     >
       <div
         className={styles.header}

@@ -1,11 +1,13 @@
 import type { Workspace } from '@/types/workspace.types';
+import { useScratchWorkspaceQuery } from '@/hooks/queries/useWorkspaceQueries';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog/ConfirmDialog';
 import { RenameModal } from '@/components/ui/RenameModal/RenameModal';
-import { ChatDropdown } from './ChatDropdown';
+import { ChatDropdown, type MoveTarget } from './ChatDropdown';
 import { WorkspaceContextMenu } from './WorkspaceContextMenu';
 import type { SidebarChatActions } from './useSidebarChatActions';
 import type { SidebarWorkspaceActions } from './useSidebarWorkspaceActions';
 import type { FolderDropPlacement } from './sidebarGrouping';
+import { canMoveThread } from './useThreadDrag';
 
 interface SidebarOverlaysProps {
   chat: SidebarChatActions;
@@ -34,6 +36,12 @@ export function SidebarOverlays({
     };
   };
 
+  const { data: scratch } = useScratchWorkspaceQuery(!!chat.dropdown);
+  const moveTargets: MoveTarget[] = [
+    ...workspaces.map((ws) => ({ id: ws.id, name: ws.name, icon: ws.icon })),
+    ...(scratch ? [{ id: scratch.id, name: 'No project' }] : []),
+  ];
+
   const workspaceAppearance = (workspaceId: string) => {
     const ws = workspaces.find((w) => w.id === workspaceId);
     return { icon: ws?.icon ?? null, color: ws?.color ?? null };
@@ -53,6 +61,8 @@ export function SidebarOverlays({
           onArchive={chat.handleArchiveChat}
           onOpenInSplit={chat.dropdownShowSplit ? chat.handleDropdownOpenInSplit : undefined}
           splitDisabled={!chat.dropdownCanSplit}
+          moveTargets={canMoveThread(chat.dropdown.chat) ? moveTargets : undefined}
+          onMove={chat.handleMoveChat}
           onClose={() => chat.setDropdown(null)}
         />
       )}

@@ -171,9 +171,16 @@ func (m *Module) updateChat(w http.ResponseWriter, r *http.Request) error {
 		// ProfileID switches an empty thread's profile; once it has messages
 		// the profile is fixed (the client opens a new thread instead).
 		ProfileID *string `json:"profile_id"`
+		// WorkspaceID moves the chat to another project (see moveChat).
+		WorkspaceID *string `json:"workspace_id"`
 	}
 	if err := httpx.Decode(r, &body); err != nil {
 		return err
+	}
+	if body.WorkspaceID != nil {
+		if err := m.moveChat(r.Context(), u.ID, c, *body.WorkspaceID); err != nil {
+			return err
+		}
 	}
 	now := db.Now()
 	sets := []string{"updated_at = ?"}

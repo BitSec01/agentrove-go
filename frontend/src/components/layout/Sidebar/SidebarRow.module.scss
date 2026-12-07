@@ -303,3 +303,7 @@
     width: var(--space-4);
   }
 }
+
+.row--dragging {
+  opacity: 0.5;
+}

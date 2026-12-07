@@ -12,6 +12,7 @@ import { getRelativeTime } from '@/utils/date';
 import type { Chat } from '@/types/chat.types';
 import type { WorkspaceBadge } from '@/hooks/queries/useSidebarChatLists';
 import { SidebarRow, SidebarRowTitle } from './SidebarRow';
+import type { ThreadRowDragProps } from './useThreadDrag';
 import styles from './SidebarChatItem.module.scss';
 
 interface SidebarChatItemProps {
@@ -29,6 +30,7 @@ interface SidebarChatItemProps {
   onDropdownClick: (e: React.MouseEvent<HTMLButtonElement>, chat: Chat) => void;
   onMenuAt?: (point: { x: number; y: number }, chat: Chat) => void;
   onArchive?: (chat: Chat) => void;
+  drag?: ThreadRowDragProps;
 }
 
 export const SidebarChatItem = memo(function SidebarChatItem({
@@ -46,6 +48,7 @@ export const SidebarChatItem = memo(function SidebarChatItem({
   onDropdownClick,
   onMenuAt,
   onArchive,
+  drag,
 }: SidebarChatItemProps) {
   // Keep the active chat visible when navigation lands on an off-screen row
   const rowRef = useRef<HTMLDivElement>(null);
@@ -157,6 +160,7 @@ export const SidebarChatItem = memo(function SidebarChatItem({
       dropdownLabel="Chat options"
       onDropdownClick={(e) => onDropdownClick(e, chat)}
       onContextMenu={onMenuAt && ((point) => onMenuAt(point, chat))}
+      drag={drag}
       hoverAction={
         onArchive && { icon: Archive, label: 'Archive thread', onClick: () => onArchive(chat) }
       }

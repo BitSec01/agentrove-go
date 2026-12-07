@@ -4,6 +4,7 @@ import { MoreHorizontal, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/primitives/Button/Button';
 import { stateClasses } from '@/config/stateClasses';
 import { useRowContextMenu } from './useRowContextMenu';
+import type { ThreadRowDragProps } from './useThreadDrag';
 import styles from './SidebarRow.module.scss';
 
 interface SidebarRowProps {
@@ -25,6 +26,8 @@ interface SidebarRowProps {
   onContextMenu?: (point: { x: number; y: number }) => void;
   // An agent turn is running here: the row gets an accent wash.
   isWorking?: boolean;
+  // Dragging the row onto a project folder (useThreadDrag).
+  drag?: ThreadRowDragProps;
 }
 
 export function SidebarRow({
@@ -41,6 +44,7 @@ export function SidebarRow({
   hoverAction,
   onContextMenu,
   isWorking = false,
+  drag,
 }: SidebarRowProps) {
   const contextMenu = useRowContextMenu(onContextMenu);
   return (
@@ -48,6 +52,9 @@ export function SidebarRow({
     <div
       ref={ref}
       {...contextMenu}
+      draggable={!!drag}
+      onDragStart={drag?.onDragStart}
+      onDragEnd={drag?.onDragEnd}
       onClick={
         onRowClick &&
         ((e) => {
@@ -60,6 +67,7 @@ export function SidebarRow({
         (isRevealed || isActive) && styles['row--revealed'],
         onRowClick && styles['row--clickable'],
         isWorking && styles['row--working'],
+        drag?.dragging && styles['row--dragging'],
       )}
     >
       {/* Pad for timestamp/dropdown so long titles truncate before them. */}

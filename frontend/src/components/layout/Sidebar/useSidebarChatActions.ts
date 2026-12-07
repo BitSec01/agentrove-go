@@ -267,6 +267,26 @@ export function useSidebarChatActions({
     [archiveChat, selectedChatId, navigate],
   );
 
+  // Optimistic: the thread shows in its new folder at once; a refusal (still
+  // running, own worktree) puts it back with the server's reason.
+  const handleMoveChat = useCallback(
+    async (chat: Chat, target: { id: string; name: string }) => {
+      setDropdown(null);
+      if (chat.workspace_id === target.id) return;
+      try {
+        await mutateWithToast(
+          () =>
+            updateChat.mutateAsync({ chatId: chat.id, updateData: { workspace_id: target.id } }),
+          `Moved to ${target.name}`,
+          'Failed to move thread',
+        );
+      } catch {
+        // toast already shown by mutateWithToast
+      }
+    },
+    [updateChat],
+  );
+
   return {
     dropdown,
     setDropdown,
@@ -294,6 +314,7 @@ export function useSidebarChatActions({
     handleRegenerateTitle,
     handleTogglePin,
     handleArchiveChat,
+    handleMoveChat,
   };
 }
 

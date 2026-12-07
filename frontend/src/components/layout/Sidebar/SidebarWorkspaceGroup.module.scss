@@ -41,6 +41,21 @@
   bottom: calc(var(--space-1) * -1 - 1px);
 }
 
+// A thread dropped here moves into this project.
+.group--drop-into::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0 calc(var(--space-2) * -1);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 2px var(--theme-accent);
+
+  // Skip the gap above, which belongs to the folder visually.
+  .group + & {
+    top: var(--space-2);
+  }
+}
+
 .header {
   position: relative;
   display: flex;

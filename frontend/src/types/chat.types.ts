@@ -226,6 +226,9 @@ export interface UpdateChatRequest {
   // Only while the thread has no messages: its profile is fixed after that.
   profile_id?: string;
   archived?: boolean;
+  // Moves the thread to another project; refused while it runs or when it
+  // has its own worktree.
+  workspace_id?: string;
 }
 
 // Days an archived chat stays restorable before the server deletes it
