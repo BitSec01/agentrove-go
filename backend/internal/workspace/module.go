@@ -51,6 +51,8 @@ type Module struct {
 
 func New(a *app.App, terminate TerminateFunc) *Module {
 	m := &Module{a: a, terminate: terminate, usage: newDiskUsage()}
+	a.Hooks.CreateWorkspace = m.Create
+	a.Hooks.UpdateWorkspace = m.Update
 	// A pruned project is cloned again on its next use.
 	if a.Sandboxes != nil {
 		a.Sandboxes.Restore = m.restoreFiles
@@ -78,46 +80,45 @@ func (m *Module) Routes(mux *http.ServeMux) {
 
 func (m *Module) baseDir() string { return filepath.Join(m.a.Cfg.StoragePath, workspacesDirName) }
 
-type createRequest struct {
-	Name            *string `json:"name"`
-	SourceType      *string `json:"source_type"`
-	WorkspacePath   *string `json:"workspace_path"`
-	GitURL          *string `json:"git_url"`
-	SandboxProvider string  `json:"sandbox_provider"`
-}
-
 func (m *Module) create(w http.ResponseWriter, r *http.Request) error {
-	u := auth.UserFrom(r.Context())
-	var body createRequest
+	var body app.WorkspaceCreate
 	if err := httpx.Decode(r, &body); err != nil {
 		return err
 	}
+	// Provisioning shouldn't be abandoned halfway when the client disconnects.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Minute)
+	defer cancel()
+	ws, err := m.Create(ctx, auth.UserFrom(r.Context()).ID, body)
+	if err != nil {
+		return err
+	}
+	return httpx.Created(w, ws)
+}
+
+// Create provisions a project: an empty folder or a clone, and its box.
+func (m *Module) Create(ctx context.Context, userID string, body app.WorkspaceCreate) (*models.Workspace, error) {
 	if body.Name == nil || *body.Name == "" || utf8.RuneCountInString(*body.Name) > 255 {
-		return httpx.Unprocessable("name must be 1-255 characters")
+		return nil, httpx.Unprocessable("name must be 1-255 characters")
 	}
 	source := "empty"
 	if body.SourceType != nil {
 		source = *body.SourceType
 	}
 	if source != "git" && source != "empty" {
-		return httpx.Unprocessable("source_type must be 'git' or 'empty'")
+		return nil, httpx.Unprocessable("source_type must be 'git' or 'empty'")
 	}
 	if (body.WorkspacePath != nil && len(*body.WorkspacePath) > 2048) || (body.GitURL != nil && len(*body.GitURL) > 2048) {
-		return httpx.Unprocessable("workspace_path/git_url must be at most 2048 characters")
+		return nil, httpx.Unprocessable("workspace_path/git_url must be at most 2048 characters")
 	}
 	// Projects always run in the user's box.
 	provider := sandbox.KindDocker
 	if !m.a.Sandboxes.HasProvider(provider) {
-		return httpx.Errorf(http.StatusServiceUnavailable, "Docker isn't available on the server, so projects can't run")
+		return nil, httpx.Errorf(http.StatusServiceUnavailable, "Docker isn't available on the server, so projects can't run")
 	}
 
-	// Provisioning shouldn't be abandoned halfway when the client disconnects.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Minute)
-	defer cancel()
-
-	userDir := filepath.Join(m.baseDir(), u.ID)
+	userDir := filepath.Join(m.baseDir(), userID)
 	if err := os.MkdirAll(userDir, 0o755); err != nil {
-		return err
+		return nil, err
 	}
 	var workspacePath string
 	var sourceURL *string
@@ -125,25 +126,25 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) error {
 	switch source {
 	case "git":
 		if body.GitURL == nil || *body.GitURL == "" {
-			return httpx.BadRequest("git_url is required for git workspace")
+			return nil, httpx.BadRequest("git_url is required for git workspace")
 		}
 		gitURL, err := NormalizeGitURL(*body.GitURL)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		token := ""
-		if st, err := m.a.Store.GetUserSettings(ctx, u.ID); err == nil {
+		if st, err := m.a.Store.GetUserSettings(ctx, userID); err == nil {
 			token = db.Deref(st.GithubPersonalAccessToken)
 		}
 		dir, err := cloneRepo(ctx, userDir, gitURL, token)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		workspacePath, sourceURL, created = dir, &gitURL, true
 	default:
 		dir := filepath.Join(userDir, SafeDirName(*body.Name)+"-"+shortHex())
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
+			return nil, err
 		}
 		workspacePath, created = dir, true
 	}
@@ -154,15 +155,15 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	sandboxID := NewSandboxID()
-	if err := m.a.Sandboxes.Create(ctx, provider, sandboxID, workspacePath, u.ID); err != nil {
+	if err := m.a.Sandboxes.Create(ctx, provider, sandboxID, workspacePath, userID); err != nil {
 		cleanupDir()
 		slog.Error("create sandbox", "provider", provider, "err", err)
-		return httpx.Errorf(http.StatusInternalServerError, "Failed to create sandbox: %v", err)
+		return nil, httpx.Errorf(http.StatusInternalServerError, "Failed to create sandbox: %v", err)
 	}
 
 	now := db.Now()
 	ws := &models.Workspace{
-		ID: uuid.NewString(), Name: *body.Name, UserID: u.ID, SandboxID: sandboxID, SandboxProvider: provider,
+		ID: uuid.NewString(), Name: *body.Name, UserID: userID, SandboxID: sandboxID, SandboxProvider: provider,
 		WorkspacePath: workspacePath, SourceType: &source, SourceURL: sourceURL, CreatedAt: now, UpdatedAt: now,
 	}
 	_, err := m.a.DB.ExecContext(ctx, `INSERT INTO workspaces (id, name, user_id, sandbox_id, sandbox_provider, workspace_path,
@@ -172,9 +173,11 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) error {
 		// Never leak the sandbox provisioned above.
 		_ = m.a.Sandboxes.Delete(context.Background(), provider, sandboxID)
 		cleanupDir()
-		return err
+		return nil, err
 	}
-	return httpx.Created(w, ws)
+	// The user's other tabs and devices refetch the project list.
+	m.a.Hub.Publish(events.UserChats(userID), []byte(`{"kind":"workspaces_updated"}`))
+	return ws, nil
 }
 
 func qualified(prefix, cols string) string {
@@ -240,34 +243,37 @@ func decodePreset(field string, raw json.RawMessage) (*string, error) {
 }
 
 func (m *Module) update(w http.ResponseWriter, r *http.Request) error {
-	u := auth.UserFrom(r.Context())
-	var body struct {
-		Name *string `json:"name"`
-		// Raw so an explicit null (back to the default) differs from absent.
-		Icon  json.RawMessage `json:"icon"`
-		Color json.RawMessage `json:"color"`
-	}
+	var body app.WorkspaceUpdate
 	if err := httpx.Decode(r, &body); err != nil {
 		return err
 	}
+	ws, err := m.Update(r.Context(), auth.UserFrom(r.Context()).ID, r.PathValue("workspace_id"), body)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, ws)
+}
+
+// Update renames a project or sets its folder icon and color.
+func (m *Module) Update(ctx context.Context, userID, workspaceID string, body app.WorkspaceUpdate) (*models.Workspace, error) {
 	if body.Name != nil && (*body.Name == "" || utf8.RuneCountInString(*body.Name) > 255) {
-		return httpx.Unprocessable("name must be 1-255 characters")
+		return nil, httpx.Unprocessable("name must be 1-255 characters")
 	}
 	var icon, color *string
 	var err error
 	if body.Icon != nil {
 		if icon, err = decodePreset("icon", body.Icon); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if body.Color != nil {
 		if color, err = decodePreset("color", body.Color); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	ws, err := m.a.Store.GetWorkspace(r.Context(), u.ID, r.PathValue("workspace_id"))
+	ws, err := m.a.Store.GetWorkspace(ctx, userID, workspaceID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	sets := []string{}
 	args := []any{}
@@ -286,14 +292,14 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) error {
 	if len(sets) > 0 {
 		now := db.Now()
 		args = append(args, now, ws.ID)
-		if _, err := m.a.DB.ExecContext(r.Context(), `UPDATE workspaces SET `+strings.Join(sets, ", ")+`, updated_at = ? WHERE id = ?`, args...); err != nil {
-			return err
+		if _, err := m.a.DB.ExecContext(ctx, `UPDATE workspaces SET `+strings.Join(sets, ", ")+`, updated_at = ? WHERE id = ?`, args...); err != nil {
+			return nil, err
 		}
 		ws.UpdatedAt = now
 		// The user's other tabs and devices refetch the project list.
-		m.a.Hub.Publish(events.UserChats(u.ID), []byte(`{"kind":"workspaces_updated"}`))
+		m.a.Hub.Publish(events.UserChats(userID), []byte(`{"kind":"workspaces_updated"}`))
 	}
-	return httpx.OK(w, ws)
+	return ws, nil
 }
 
 func (m *Module) resources(w http.ResponseWriter, r *http.Request) error {

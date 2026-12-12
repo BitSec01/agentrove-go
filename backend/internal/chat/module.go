@@ -84,6 +84,8 @@ func New(a *app.App) *Module {
 	a.Hooks.CancelChatTurn = func(chatID string) error { m.cancelTurn(chatID, 10*time.Second); return nil }
 	a.Hooks.ChatTurnActive = m.busy
 	a.Hooks.GenerateText = m.generateText
+	a.Hooks.UpdateChat = m.UpdateChat
+	a.Hooks.DeleteChats = m.DeleteChats
 	a.Sandboxes.OnStop = func(sandboxID string) { m.sessions.terminateSandbox(sandboxID, m.busy) }
 	a.Sandboxes.Working = func(sandboxID string) bool { return m.sessions.anyInSandbox(sandboxID, m.keepAlive) }
 	a.Hooks.OnChatDeleted = append(a.Hooks.OnChatDeleted, func(chatID string) {

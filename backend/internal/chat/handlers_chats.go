@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"agentrove/internal/app"
 	"agentrove/internal/db"
 	"agentrove/internal/gitops"
 	"agentrove/internal/httpx"
@@ -157,29 +158,26 @@ func (m *Module) contextUsage(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (m *Module) updateChat(w http.ResponseWriter, r *http.Request) error {
-	u := user(r)
-	c, err := m.a.Store.GetChat(r.Context(), u.ID, r.PathValue("chat_id"))
-	if err != nil {
-		return err
-	}
-	var body struct {
-		Title  *string `json:"title"`
-		Pinned *bool   `json:"pinned"`
-		// Archived hides the chat from the lists until restored (or deleted
-		// after chatArchiveTTL).
-		Archived *bool `json:"archived"`
-		// ProfileID switches an empty thread's profile; once it has messages
-		// the profile is fixed (the client opens a new thread instead).
-		ProfileID *string `json:"profile_id"`
-		// WorkspaceID moves the chat to another project (see moveChat).
-		WorkspaceID *string `json:"workspace_id"`
-	}
+	var body app.ChatUpdate
 	if err := httpx.Decode(r, &body); err != nil {
 		return err
 	}
+	c, err := m.UpdateChat(r.Context(), user(r).ID, r.PathValue("chat_id"), body)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, c)
+}
+
+// UpdateChat applies a PATCH to one of the user's chats and returns it fresh.
+func (m *Module) UpdateChat(ctx context.Context, userID, chatID string, body app.ChatUpdate) (*models.Chat, error) {
+	c, err := m.a.Store.GetChat(ctx, userID, chatID)
+	if err != nil {
+		return nil, err
+	}
 	if body.WorkspaceID != nil {
-		if err := m.moveChat(r.Context(), u.ID, c, *body.WorkspaceID); err != nil {
-			return err
+		if err := m.moveChat(ctx, userID, c, *body.WorkspaceID); err != nil {
+			return nil, err
 		}
 	}
 	now := db.Now()
@@ -187,7 +185,7 @@ func (m *Module) updateChat(w http.ResponseWriter, r *http.Request) error {
 	args := []any{now}
 	if body.Title != nil {
 		if *body.Title == "" || len(*body.Title) > 255 {
-			return httpx.Unprocessable("title must be 1-255 characters")
+			return nil, httpx.Unprocessable("title must be 1-255 characters")
 		}
 		sets = append(sets, "title = ?")
 		args = append(args, *body.Title)
@@ -196,22 +194,22 @@ func (m *Module) updateChat(w http.ResponseWriter, r *http.Request) error {
 	where := ""
 	if body.ProfileID != nil {
 		if *body.ProfileID == "" {
-			return httpx.Unprocessable("profile_id must not be empty")
+			return nil, httpx.Unprocessable("profile_id must not be empty")
 		}
-		p, err := m.newChatProfile(r.Context(), u.ID, *body.ProfileID, "")
+		p, err := m.newChatProfile(ctx, userID, *body.ProfileID, "")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if p.ID != c.ProfileID {
 			// Hold the turn slot so no turn starts on the old profile while
 			// the switch lands; the UPDATE below re-checks emptiness itself.
 			if !m.reserve(c.ID) {
-				return errProfileFixed
+				return nil, errProfileFixed
 			}
 			defer func() {
 				m.unreserve(c.ID)
 				// A message queued meanwhile was left to the slot's holder.
-				go func() { _ = m.runQueued(c.ID, u.ID, false) }()
+				go func() { _ = m.runQueued(c.ID, userID, false) }()
 			}()
 			sets = append(sets, "profile_id = ?", "provider = ?")
 			args = append(args, p.ID, p.Provider)
@@ -240,18 +238,14 @@ func (m *Module) updateChat(w http.ResponseWriter, r *http.Request) error {
 		args = append(args, now)
 	}
 	args = append(args, c.ID)
-	res, err := m.a.DB.ExecContext(r.Context(), `UPDATE chats SET `+strings.Join(sets, ", ")+` WHERE id = ?`+where, args...)
+	res, err := m.a.DB.ExecContext(ctx, `UPDATE chats SET `+strings.Join(sets, ", ")+` WHERE id = ?`+where, args...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 && where != "" {
-		return errProfileFixed
+		return nil, errProfileFixed
 	}
-	c, err = m.a.Store.GetChat(r.Context(), u.ID, c.ID)
-	if err != nil {
-		return err
-	}
-	return httpx.OK(w, c)
+	return m.a.Store.GetChat(ctx, userID, c.ID)
 }
 
 // errProfileFixed refuses a profile switch on a thread that has (or is
