@@ -69,8 +69,10 @@ func (m *Module) buildTools() []*tool {
 	return []*tool{
 		{
 			name: "list_workspaces",
-			description: "List the available Bitbox workspaces.\n\nReturns each workspace's id and name. Pass a workspace id as `workspace_id` to " +
-				"send_message to create a new chat in that workspace; otherwise the current chat's workspace, or else the most recently active one, is used.",
+			description: "List the available Bitbox workspaces (projects; the sidebar shows each as a folder of its chats).\n\nReturns each " +
+				"workspace's id, name and chat_count (chats not archived). Pass a workspace id as `workspace_id` to " +
+				"send_message to create a new chat in that workspace (otherwise the current chat's workspace, or else the most " +
+				"recently active one, is used), or to update_chat to move a chat there.",
 			schema:  object(props{}),
 			handler: m.listWorkspaces,
 		},
@@ -97,11 +99,61 @@ func (m *Module) buildTools() []*tool {
 		},
 		{
 			name: "list_chats",
-			description: "List existing chats for discovery, most recent first.\n\nUse a chat's id as send_message's chat_id to " +
-				"continue it. Filter by workspace_id to scope to one workspace. Returns id, title, workspace_id and updated_at, " +
-				"plus pagination.",
-			schema:  object(props{"workspace_id": optStr(), "page": integer(1), "per_page": integer(20)}),
+			description: "List existing chats for discovery, pinned first, then most recent.\n\nUse a chat's id as send_message's " +
+				"chat_id to continue it, or with update_chat / delete_chats to tidy the sidebar. Filter by workspace_id to scope to " +
+				"one workspace; archived chats are left out unless include_archived is true. Returns id, title, workspace_id, " +
+				"created_at, updated_at, pinned, archived and message_count (0 means the chat was never used), plus pagination.",
+			schema: object(props{
+				"workspace_id": optStr(), "include_archived": map[string]any{"type": "boolean", "default": false},
+				"page": integer(1), "per_page": integer(20),
+			}),
 			handler: m.listChats,
+		},
+		{
+			name: "update_chat",
+			description: "Rename, move, pin or archive a chat; only the arguments you pass are changed.\n\n`title` renames it " +
+				"(1-255 characters). `workspace_id` moves it into another project's folder (see list_workspaces); its next turn " +
+				"runs in that project. A chat still working, or one in its own git worktree, can't move, and the current chat " +
+				"(get_current_chat) can't move itself. `pinned` keeps it at the top of the sidebar. `archived`=true hides it " +
+				"from the sidebar but keeps it restorable (archived=false brings it back); archived chats are deleted for good " +
+				"after 90 days. Prefer archiving when unsure whether the user still needs a chat. Returns id, title, " +
+				"workspace_id, pinned and archived.",
+			schema: object(props{
+				"chat_id": str(""), "title": optStr(), "workspace_id": optStr(), "pinned": optBool(), "archived": optBool(),
+			}, "chat_id"),
+			handler: m.updateChat,
+		},
+		{
+			name: "delete_chats",
+			description: "Delete chats permanently, with their messages; this can't be undone from the UI.\n\nRunning turns in " +
+				"them are stopped and worktrees only they used are removed; their projects and files stay. Up to " +
+				strconv.Itoa(maxDeleteChats) + " ids per call. The current chat (get_current_chat) can't be deleted. Unless the " +
+				"user named the chats or asked for deletion outright, confirm the list with them first, or archive with " +
+				"update_chat instead. Returns `deleted` (ids removed) and `not_found` (ids that don't exist or aren't yours).",
+			schema: object(props{
+				"chat_ids": map[string]any{"type": "array", "minItems": 1, "maxItems": maxDeleteChats, "items": map[string]any{"type": "string"}},
+			}, "chat_ids"),
+			handler: m.deleteChats,
+		},
+		{
+			name: "create_workspace",
+			description: "Create a project: a new folder in the sidebar that chats can be moved into or started in.\n\nWithout " +
+				"git_url it is an empty folder; with git_url the repository is cloned (using the user's GitHub token for private " +
+				"repos), which can take a minute. Returns the new workspace's id and name.",
+			schema:  object(props{"name": str("1-255 characters"), "git_url": optStr()}, "name"),
+			handler: m.createWorkspace,
+		},
+		{
+			name: "update_workspace",
+			description: "Rename a project or set its sidebar folder icon and color; only the arguments you pass are changed.\n\n" +
+				"icon is one of folder, code, terminal, globe, rocket, book, box, database, flask, briefcase, star, heart; color " +
+				"is one of red, orange, yellow, green, teal, blue, purple, pink. Pass null for icon or color to reset it to the " +
+				"default. Returns id, name, icon and color.",
+			schema: object(props{
+				"workspace_id": str(""), "name": optStr(),
+				"icon": optStr(), "color": optStr(),
+			}, "workspace_id"),
+			handler: m.updateWorkspace,
 		},
 		{
 			name: "list_personas",

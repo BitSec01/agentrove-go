@@ -101,6 +101,13 @@ export function useChatEvents(options?: { enabled?: boolean }) {
         return;
       }
 
+      if (parsed.kind === 'chats_updated') {
+        void queryClient.invalidateQueries({ queryKey: [queryKeys.chats] });
+        void queryClient.invalidateQueries({ queryKey: ['chat'] });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.workspaces, exact: true });
+        return;
+      }
+
       if (parsed.kind === 'stream_started') {
         // Server bumps updated_at — refetch so chats outside loaded pages surface.
         queryClient.invalidateQueries({ queryKey: [queryKeys.chats, 'infinite'] });

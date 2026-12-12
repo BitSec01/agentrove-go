@@ -173,7 +173,9 @@ export type ChatEvent =
   | { kind: 'subagent'; chat_id: string; subagent: Subagent }
   // The user's settings or projects changed (possibly in another tab or device).
   | { kind: 'settings_updated' }
-  | { kind: 'workspaces_updated' };
+  | { kind: 'workspaces_updated' }
+  // An agent renamed, moved, pinned, archived or deleted chats.
+  | { kind: 'chats_updated' };
 
 export interface ChatRequest {
   prompt: string;

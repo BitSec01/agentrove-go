@@ -25,8 +25,8 @@ func (m *Module) listWorkspaces(ctx context.Context, c *caller, _ json.RawMessag
 
 // workspaces lists the user's workspaces, most recently active first.
 func (m *Module) workspaces(ctx context.Context, userID string, limit int) ([]map[string]any, error) {
-	rows, err := m.a.DB.QueryContext(ctx, `SELECT w.id, w.name FROM workspaces w
-		LEFT JOIN chats c ON c.workspace_id = w.id AND c.deleted_at IS NULL
+	rows, err := m.a.DB.QueryContext(ctx, `SELECT w.id, w.name, COUNT(c.id) FROM workspaces w
+		LEFT JOIN chats c ON c.workspace_id = w.id AND c.deleted_at IS NULL AND c.archived_at IS NULL
 		WHERE w.user_id = ? AND w.deleted_at IS NULL AND w.source_type IS NOT '`+models.ScratchSource+`'
 		GROUP BY w.id ORDER BY MAX(c.updated_at) IS NULL, MAX(c.updated_at) DESC, w.updated_at DESC LIMIT ?`, userID, limit)
 	if err != nil {
@@ -36,10 +36,11 @@ func (m *Module) workspaces(ctx context.Context, userID string, limit int) ([]ma
 	out := []map[string]any{}
 	for rows.Next() {
 		var id, name string
-		if err := rows.Scan(&id, &name); err != nil {
+		var chats int
+		if err := rows.Scan(&id, &name, &chats); err != nil {
 			return nil, err
 		}
-		out = append(out, map[string]any{"id": id, "name": name})
+		out = append(out, map[string]any{"id": id, "name": name, "chat_count": chats})
 	}
 	return out, rows.Err()
 }
@@ -76,16 +77,20 @@ func (m *Module) listModels(ctx context.Context, c *caller, args json.RawMessage
 
 func (m *Module) listChats(ctx context.Context, c *caller, args json.RawMessage) (any, error) {
 	a := struct {
-		WorkspaceID *string `json:"workspace_id"`
-		Page        int     `json:"page"`
-		PerPage     int     `json:"per_page"`
+		WorkspaceID     *string `json:"workspace_id"`
+		IncludeArchived bool    `json:"include_archived"`
+		Page            int     `json:"page"`
+		PerPage         int     `json:"per_page"`
 	}{Page: 1, PerPage: 20}
 	if err := decode(args, &a); err != nil {
 		return nil, err
 	}
 	a.Page = max(a.Page, 1)
 	a.PerPage = min(max(a.PerPage, 1), 100)
-	where := `c.user_id = ? AND c.deleted_at IS NULL AND c.archived_at IS NULL`
+	where := `c.user_id = ? AND c.deleted_at IS NULL`
+	if !a.IncludeArchived {
+		where += ` AND c.archived_at IS NULL`
+	}
 	params := []any{c.userID}
 	if a.WorkspaceID != nil && *a.WorkspaceID != "" {
 		where += ` AND c.workspace_id = ?`
@@ -95,7 +100,9 @@ func (m *Module) listChats(ctx context.Context, c *caller, args json.RawMessage)
 	if err := m.a.DB.QueryRowContext(ctx, `SELECT COUNT(1) FROM chats c WHERE `+where, params...).Scan(&total); err != nil {
 		return nil, err
 	}
-	rows, err := m.a.DB.QueryContext(ctx, `SELECT c.id, c.title, c.workspace_id, c.updated_at
+	rows, err := m.a.DB.QueryContext(ctx, `SELECT c.id, c.title, c.workspace_id, c.created_at, c.updated_at,
+		c.pinned_at IS NOT NULL, c.archived_at IS NOT NULL,
+		(SELECT COUNT(1) FROM messages msg WHERE msg.chat_id = c.id AND msg.deleted_at IS NULL)
 		FROM chats c WHERE `+where+` ORDER BY c.pinned_at IS NULL, c.pinned_at DESC, c.updated_at DESC LIMIT ? OFFSET ?`,
 		append(params, a.PerPage, (a.Page-1)*a.PerPage)...)
 	if err != nil {
@@ -105,11 +112,16 @@ func (m *Module) listChats(ctx context.Context, c *caller, args json.RawMessage)
 	chats := []map[string]any{}
 	for rows.Next() {
 		var id, title, ws string
-		var updated db.Time
-		if err := rows.Scan(&id, &title, &ws, &updated); err != nil {
+		var created, updated db.Time
+		var pinned, archived bool
+		var messages int
+		if err := rows.Scan(&id, &title, &ws, &created, &updated, &pinned, &archived, &messages); err != nil {
 			return nil, err
 		}
-		chats = append(chats, map[string]any{"id": id, "title": title, "workspace_id": ws, "updated_at": updated})
+		chats = append(chats, map[string]any{
+			"id": id, "title": title, "workspace_id": ws, "created_at": created, "updated_at": updated,
+			"pinned": pinned, "archived": archived, "message_count": messages,
+		})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
